@@ -1,0 +1,74 @@
+.landing-page [id] {
+  scroll-margin-top: 6rem;
+}
+
+.landing-orb {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 9999px;
+  filter: blur(72px);
+  opacity: 0.62;
+}
+
+.landing-orb-top {
+  top: -5rem;
+  right: -5rem;
+  width: 22rem;
+  height: 22rem;
+  background: rgba(196, 192, 255, 0.62);
+}
+
+.landing-orb-bottom {
+  bottom: -7rem;
+  left: -5rem;
+  width: 20rem;
+  height: 20rem;
+  background: rgba(221, 225, 255, 0.7);
+}
+
+.landing-float-card {
+  animation: landing-float 5s ease-in-out infinite;
+}
+
+.landing-float-card-delayed {
+  animation-delay: 1.2s;
+}
+
+.landing-ticket {
+  animation: landing-ticket-float 6s ease-in-out infinite;
+}
+
+@keyframes landing-ticket-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes landing-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-float-card,
+  .landing-ticket {
+    animation: none;
+  }
+}
+
+@media (max-width: 399px) {
+  .landing-header-search {
+    display: none;
+  }
+}
