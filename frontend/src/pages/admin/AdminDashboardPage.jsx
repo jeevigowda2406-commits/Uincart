@@ -18,6 +18,7 @@ import {
   Boxes,
   ClipboardList,
   PackageCheck,
+  Package,
   ShoppingBag,
   Users,
 } from 'lucide-react';
@@ -36,10 +37,12 @@ const STATUS_COLORS = {
 
 const SUMMARY_CARDS = [
   { key: 'totalOrders', label: 'Total Orders', icon: ClipboardList, tone: 'bg-brand-lavender text-brand-accent' },
-  { key: 'needsAttention', label: 'Needs Attention', icon: AlertTriangle, tone: 'bg-status-amber-bg text-status-amber' },
+  { key: 'pendingOrders', label: 'Pending Orders', icon: AlertTriangle, tone: 'bg-status-amber-bg text-status-amber' },
+  { key: 'packingOrders', label: 'Packing', icon: PackageCheck, tone: 'bg-status-blue-bg text-status-blue' },
   { key: 'readyForPickup', label: 'Ready for Pickup', icon: PackageCheck, tone: 'bg-status-purple-bg text-status-purple' },
   { key: 'collectedOrders', label: 'Collected Orders', icon: ShoppingBag, tone: 'bg-status-green-bg text-status-green' },
-  { key: 'activeStudents', label: 'Active Students', icon: Users, tone: 'bg-status-blue-bg text-status-blue' },
+  { key: 'totalStudents', label: 'Students', icon: Users, tone: 'bg-status-blue-bg text-status-blue' },
+  { key: 'totalProducts', label: 'Products', icon: Package, tone: 'bg-brand-lavender text-brand-accent' },
   { key: 'lowStockItems', label: 'Low Stock Items', icon: Boxes, tone: 'bg-status-red-bg text-status-red' },
 ];
 

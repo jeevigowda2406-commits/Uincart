@@ -89,6 +89,15 @@ export function AdminLoginPage() {
           </Button>
         </form>
 
+        {import.meta.env.DEV && import.meta.env.VITE_DEMO_ADMIN_EMAIL && (
+          <div className="rounded-xl bg-white/10 p-3 text-xs text-white/90">
+            <p className="font-semibold text-brand-accent-soft">Local demo admin credentials</p>
+            <p>Email: {import.meta.env.VITE_DEMO_ADMIN_EMAIL}</p>
+            <p>USN: {import.meta.env.VITE_DEMO_ADMIN_USN}</p>
+            <p>Password: {import.meta.env.VITE_DEMO_ADMIN_PASSWORD}</p>
+          </div>
+        )}
+
         <div className="border-t border-white/10 pt-4 text-center text-xs text-white/70">
           Student looking to shop?{' '}
           <Link to="/login" className="font-semibold text-brand-accent-soft hover:underline">

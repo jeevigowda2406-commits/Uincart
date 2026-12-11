@@ -159,10 +159,14 @@ async function run() {
   const { stats } = statsResponse.data;
   assert.deepEqual(stats.summary, {
     totalOrders: 5,
+    pendingOrders: 1,
+    packingOrders: 0,
     needsAttention: 1,
     readyForPickup: 1,
     collectedOrders: 2,
+    totalStudents: 2,
     activeStudents: 1,
+    totalProducts: 2,
     lowStockItems: 1,
   });
   assert.deepEqual(

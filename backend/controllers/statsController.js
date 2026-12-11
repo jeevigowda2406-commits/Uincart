@@ -34,7 +34,7 @@ export async function getAdminStats(_req, res, next) {
   try {
     const now = new Date();
     const { start, end } = getSevenDayRange(now);
-    const [orderAnalytics, activeStudents, lowStockAnalytics, recentOrders] = await Promise.all([
+    const [orderAnalytics, totalStudents, activeStudents, totalProducts, lowStockAnalytics, recentOrders] = await Promise.all([
       Order.aggregate([
         {
           $facet: {
@@ -106,7 +106,9 @@ export async function getAdminStats(_req, res, next) {
           },
         },
       ]),
+      User.countDocuments({ role: 'student' }),
       User.countDocuments({ role: 'student', isActive: true }),
+      Product.countDocuments({ isActive: true }),
       Product.aggregate([
         {
           $match: {
@@ -163,10 +165,14 @@ export async function getAdminStats(_req, res, next) {
       stats: {
         summary: {
           totalOrders: totals.totalOrders || 0,
+          pendingOrders: statusCounts.get('Placed') || 0,
+          packingOrders: statusCounts.get('Packing') || 0,
           needsAttention: totals.needsAttention || 0,
           readyForPickup: totals.readyForPickup || 0,
           collectedOrders: totals.collectedOrders || 0,
+          totalStudents,
           activeStudents,
+          totalProducts,
           lowStockItems,
         },
         ordersByStatus,

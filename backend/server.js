@@ -63,7 +63,17 @@ export function createApp() {
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(
     cors({
-      origin: env.clientUrl,
+      origin(origin, callback) {
+        const localDevelopmentOrigin = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+        if (
+          !origin ||
+          env.clientUrls.includes(origin) ||
+          (env.nodeEnv === 'development' && localDevelopmentOrigin.test(origin))
+        ) {
+          return callback(null, true);
+        }
+        return callback(new Error('Origin is not allowed by CORS.'));
+      },
       credentials: true,
     })
   );
@@ -87,8 +97,9 @@ export function createApp() {
     const dbState = mongoose.connection.readyState;
     const dbStatus =
       dbState === 1 ? 'connected' : dbState === 2 ? 'connecting' : 'disconnected';
-    res.json({
-      success: true,
+    const healthy = dbState === 1;
+    res.status(healthy ? 200 : 503).json({
+      success: healthy,
       service: 'unicart-backend',
       environment: env.nodeEnv,
       database: dbStatus,
@@ -112,25 +123,12 @@ export function createApp() {
 }
 
 async function startServer() {
-  let portInUse;
-  try {
-    portInUse = await isPortInUse(env.port);
-  } catch (error) {
-    console.error(`[Server] Failed to check port ${env.port}: ${error.message}`);
-    process.exitCode = 1;
-    return;
-  }
-
-  if (portInUse) {
-    console.error(`[Server] Port ${env.port} is already in use. Set PORT to an available port.`);
-    process.exitCode = 1;
-    return;
-  }
-
   try {
     await connectDB();
-  } catch {
-    console.warn('[Server] Starting without active MongoDB connection (check MONGO_URI).');
+  } catch (error) {
+    console.error(`[Server] Startup aborted because MongoDB is unavailable: ${String(error.message).replace(/(mongodb(?:\+srv)?:\/\/)[^@\s]+@/gi, '$1[redacted]@')}`);
+    process.exitCode = 1;
+    return;
   }
 
   const app = createApp();

@@ -85,6 +85,14 @@ export function StudentLoginPage() {
         </form>
 
         <div className="border-t border-surface-border pt-4 flex flex-col gap-2 text-center text-xs text-ink-muted">
+          {import.meta.env.DEV && import.meta.env.VITE_DEMO_STUDENT_EMAIL && (
+            <div className="rounded-xl bg-brand-lavender/60 p-3 text-left text-brand-navy">
+              <p className="font-semibold">Local demo student</p>
+              <p>Email: {import.meta.env.VITE_DEMO_STUDENT_EMAIL}</p>
+              <p>USN: {import.meta.env.VITE_DEMO_STUDENT_USN}</p>
+              <p>Password: {import.meta.env.VITE_DEMO_STUDENT_PASSWORD}</p>
+            </div>
+          )}
           <p>
             New to campus store?{' '}
             <Link to="/register" className="font-semibold text-brand-accent hover:underline">

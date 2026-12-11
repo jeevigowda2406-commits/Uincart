@@ -136,7 +136,7 @@ export function AdminLayout() {
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
-            <h1 className="font-display text-base font-bold text-brand-navy">
+            <h1 className="min-w-0 truncate font-display text-sm font-bold text-brand-navy sm:text-base">
               Campus Warehouse Command Center
             </h1>
           </div>
@@ -146,7 +146,7 @@ export function AdminLayout() {
                 {user.name}
               </span>
             )}
-            <span className="rounded-full bg-brand-lavender px-3 py-1 text-xs font-semibold text-brand-accent">
+            <span className="hidden rounded-full bg-brand-lavender px-3 py-1 text-xs font-semibold text-brand-accent sm:inline-flex">
               Counter Pickup Only
             </span>
           </div>

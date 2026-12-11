@@ -1,6 +1,8 @@
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
 import { connectDB } from '../config/db.js';
+import { env } from '../config/env.js';
 import { Category } from '../models/Category.js';
 import { Order } from '../models/Order.js';
 import { Product } from '../models/Product.js';
@@ -8,14 +10,7 @@ import { User } from '../models/User.js';
 
 dotenv.config();
 
-const ADMIN_CREDS = {
-  name: process.env.ADMIN_NAME || 'Campus Warehouse Admin',
-  usn: (process.env.ADMIN_USN || 'ADMIN001').toUpperCase(),
-  email: (process.env.ADMIN_EMAIL || 'admin@campus-unicart.edu').toLowerCase(),
-  phone: process.env.ADMIN_PHONE || '9999999999',
-  password: process.env.ADMIN_PASSWORD,
-  role: 'admin',
-};
+const ADMIN_CREDS = { ...env.admin, role: 'admin' };
 
 const DEMO_STUDENTS = [
   {
@@ -130,40 +125,58 @@ function buildProducts(catMap) {
 
 async function seed() {
   try {
-    if (!ADMIN_CREDS.password?.trim()) {
-      throw new Error('ADMIN_PASSWORD must be set before running the seed script.');
+    if (![ADMIN_CREDS.name, ADMIN_CREDS.usn, ADMIN_CREDS.email, ADMIN_CREDS.password].every((value) => value?.trim())) {
+      throw new Error('ADMIN_NAME, ADMIN_USN, ADMIN_EMAIL and ADMIN_PASSWORD must be set before running the seed script.');
     }
 
     await connectDB();
-    console.log('[Seed] Clearing existing data...');
-    await Promise.all([
-      Order.deleteMany({}),
-      Product.deleteMany({}),
-      Category.deleteMany({}),
-      User.deleteMany({}),
-    ]);
+    console.log('[Seed] Upserting demo accounts, categories, products and orders...');
+    const upsertUser = async (data, syncPassword = false) => {
+      const existing = await User.findOne({ $or: [{ email: data.email }, { usn: data.usn }] }).select('+password');
+      if (existing) {
+        const { password: _password, ...profile } = data;
+        await User.updateOne({ _id: existing._id }, { $set: profile });
+        if (syncPassword && !(await bcrypt.compare(data.password, existing.password))) {
+          const password = await bcrypt.hash(data.password, 10);
+          await User.updateOne({ _id: existing._id }, { $set: { password } });
+        }
+        return User.findById(existing._id);
+      }
+      const password = await bcrypt.hash(data.password, 10);
+      await User.updateOne({ email: data.email }, { $setOnInsert: { ...data, password } }, { upsert: true });
+      return User.findOne({ email: data.email });
+    };
+    const admin = await upsertUser(ADMIN_CREDS, true);
+    const students = await Promise.all(DEMO_STUDENTS.map(upsertUser));
+    if (env.nodeEnv === 'development') {
+      const demoStudent = env.localDemoStudent;
+      if (![demoStudent.name, demoStudent.usn, demoStudent.email, demoStudent.password].every((value) => value?.trim())) {
+        throw new Error('Set LOCAL_DEMO_STUDENT_NAME, LOCAL_DEMO_STUDENT_USN, LOCAL_DEMO_STUDENT_EMAIL and LOCAL_DEMO_STUDENT_PASSWORD for local development.');
+      }
+      students.push(await upsertUser(demoStudent, true));
+    }
 
-    const admin = await User.create(ADMIN_CREDS);
-    const students = await Promise.all(
-      DEMO_STUDENTS.map(async (studentData) => {
-        const student = new User(studentData);
-        await student.save();
-        return student;
-      })
-    );
-
-    const categories = await Category.insertMany(CATEGORIES_DATA);
+    const categories = await Promise.all(CATEGORIES_DATA.map(async (category) => {
+      await Category.updateOne({ name: category.name }, { $setOnInsert: category }, { upsert: true });
+      return Category.findOne({ name: category.name });
+    }));
     const catMap = Object.fromEntries(categories.map((c) => [c.name, c._id]));
 
-    const products = await Product.insertMany(buildProducts(catMap));
+    const productData = buildProducts(catMap);
+    for (const product of productData) {
+      const { category, image, ...insertFields } = product;
+      await Product.updateOne({ name: product.name }, { $setOnInsert: insertFields, $set: { category, image } }, { upsert: true });
+    }
+    const products = await Product.find({ name: { $in: productData.map(({ name }) => name) } });
+    const productsByName = new Map(products.map((product) => [product.name, product]));
 
     // Sample orders in different statuses
-    const notebook = products[0];
-    const calc = products[1];
-    const snacks = products[18];
-    const sanitizer = products[10];
+    const notebook = productsByName.get('Spiral Notebook & Gel Pen Set');
+    const calc = productsByName.get('Scientific Calculator FX-991EX');
+    const snacks = productsByName.get('Roasted Makhana & Granola Pack');
+    const sanitizer = productsByName.get('Pocket Hand Sanitizer & Bandage Pack');
 
-    await Order.insertMany([
+    const sampleOrders = [
       {
         userId: students[0]._id,
         items: [
@@ -211,16 +224,19 @@ async function seed() {
         paymentStatus: 'Pending',
         statusHistory: [{ status: 'Placed', by: students[2]._id }],
       },
-    ]);
+    ];
+    for (const order of sampleOrders) {
+      await Order.updateOne({ pickupCode: order.pickupCode }, { $setOnInsert: order }, { upsert: true });
+    }
 
     console.log('\n=== UniCart Seed Complete ===');
-    console.log(`Categories: ${categories.length}`);
-    console.log(`Products:   ${products.length}`);
+    console.log(`Categories: ${categories.length} available`);
+    console.log(`Products:   ${products.length} available`);
     console.log(`Students:   ${students.length}`);
     console.log('Admin account created.');
     console.log('=============================\n');
   } catch (error) {
-    console.error('[Seed] Failed:', error);
+    console.error(`[Seed] Failed: ${error.message}`);
     process.exitCode = 1;
   } finally {
     await mongoose.disconnect();
