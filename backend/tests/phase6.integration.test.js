@@ -7,7 +7,7 @@ import mongoose from 'mongoose';
 dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)) });
 
 const mongoUri = new URL(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/unicart');
-mongoUri.pathname = `/unicart_phase6_${randomUUID().replace(/-/g, '')}`;
+mongoUri.pathname = `/uc_p6_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
 process.env.MONGO_URI = mongoUri.toString();
 
 let server;

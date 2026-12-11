@@ -125,8 +125,15 @@ export function createApp() {
 async function startServer() {
   try {
     await connectDB();
+    if (env.seedDataOnStart) {
+      const { seedData } = await import('./seed/seedData.js');
+      await seedData();
+    }
   } catch (error) {
-    console.error(`[Server] Startup aborted because MongoDB is unavailable: ${String(error.message).replace(/(mongodb(?:\+srv)?:\/\/)[^@\s]+@/gi, '$1[redacted]@')}`);
+    console.error(`[Server] Startup aborted: ${String(error.message).replace(/(mongodb(?:\+srv)?:\/\/)[^@\s]+@/gi, '$1[redacted]@')}`);
+    await mongoose.disconnect().catch((disconnectError) => {
+      console.error(`[MongoDB] Failed to disconnect after startup error: ${disconnectError.message}`);
+    });
     process.exitCode = 1;
     return;
   }

@@ -1,6 +1,8 @@
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
+import path from 'path';
 import bcrypt from 'bcryptjs';
+import { fileURLToPath } from 'url';
 import { connectDB } from '../config/db.js';
 import { env } from '../config/env.js';
 import { Category } from '../models/Category.js';
@@ -123,118 +125,124 @@ function buildProducts(catMap) {
   ];
 }
 
-async function seed() {
+export async function seedData() {
+  if (![ADMIN_CREDS.name, ADMIN_CREDS.usn, ADMIN_CREDS.email, ADMIN_CREDS.password].every((value) => value?.trim())) {
+    throw new Error('ADMIN_NAME, ADMIN_USN, ADMIN_EMAIL and ADMIN_PASSWORD must be set before running the seed script.');
+  }
+
+  console.log('[Seed] Upserting demo accounts, categories, products and orders...');
+  const upsertUser = async (data, syncPassword = false) => {
+    const existing = await User.findOne({ $or: [{ email: data.email }, { usn: data.usn }] }).select('+password');
+    if (existing) {
+      const { password: _password, ...profile } = data;
+      await User.updateOne({ _id: existing._id }, { $set: profile });
+      if (syncPassword && !(await bcrypt.compare(data.password, existing.password))) {
+        const password = await bcrypt.hash(data.password, 10);
+        await User.updateOne({ _id: existing._id }, { $set: { password } });
+      }
+      return User.findById(existing._id);
+    }
+    const password = await bcrypt.hash(data.password, 10);
+    await User.updateOne({ email: data.email }, { $setOnInsert: { ...data, password } }, { upsert: true });
+    return User.findOne({ email: data.email });
+  };
+  const admin = await upsertUser(ADMIN_CREDS, true);
+  const students = await Promise.all(DEMO_STUDENTS.map(upsertUser));
+  const demoStudent = env.localDemoStudent;
+  const demoStudentFields = [demoStudent.name, demoStudent.usn, demoStudent.email, demoStudent.password];
+  if (demoStudentFields.some(Boolean) && !demoStudentFields.every((value) => value?.trim())) {
+    throw new Error('Set all LOCAL_DEMO_STUDENT_NAME, LOCAL_DEMO_STUDENT_USN, LOCAL_DEMO_STUDENT_EMAIL and LOCAL_DEMO_STUDENT_PASSWORD values, or leave them all empty.');
+  }
+  if (demoStudentFields.every((value) => value?.trim())) {
+    students.push(await upsertUser(demoStudent, true));
+  }
+
+  const categories = await Promise.all(CATEGORIES_DATA.map(async (category) => {
+    await Category.updateOne({ name: category.name }, { $setOnInsert: category }, { upsert: true });
+    return Category.findOne({ name: category.name });
+  }));
+  const catMap = Object.fromEntries(categories.map((c) => [c.name, c._id]));
+
+  const productData = buildProducts(catMap);
+  for (const product of productData) {
+    const { category, image, ...insertFields } = product;
+    await Product.updateOne({ name: product.name }, { $setOnInsert: insertFields, $set: { category, image } }, { upsert: true });
+  }
+  const products = await Product.find({ name: { $in: productData.map(({ name }) => name) } });
+  const productsByName = new Map(products.map((product) => [product.name, product]));
+
+  // Sample orders in different statuses
+  const notebook = productsByName.get('Spiral Notebook & Gel Pen Set');
+  const calc = productsByName.get('Scientific Calculator FX-991EX');
+  const snacks = productsByName.get('Roasted Makhana & Granola Pack');
+  const sanitizer = productsByName.get('Pocket Hand Sanitizer & Bandage Pack');
+
+  const sampleOrders = [
+    {
+      userId: students[0]._id,
+      items: [
+        { product: notebook._id, name: notebook.name, priceAtOrder: notebook.price, quantity: 1 },
+        { product: snacks._id, name: snacks.name, priceAtOrder: snacks.price, quantity: 2 },
+        { product: sanitizer._id, name: sanitizer.name, priceAtOrder: sanitizer.price, quantity: 1 },
+      ],
+      totalAmount: notebook.price + snacks.price * 2 + sanitizer.price,
+      pickupCode: 'UC-48291',
+      orderStatus: 'Ready',
+      paymentMethod: 'Pay at Counter',
+      paymentStatus: 'Pending',
+      statusHistory: [
+        { status: 'Placed', by: students[0]._id },
+        { status: 'Accepted', by: admin._id },
+        { status: 'Packing', by: admin._id },
+        { status: 'Ready', by: admin._id },
+      ],
+    },
+    {
+      userId: students[1]._id,
+      items: [
+        { product: calc._id, name: calc.name, priceAtOrder: calc.price, quantity: 1 },
+      ],
+      totalAmount: calc.price,
+      pickupCode: 'UC-73104',
+      orderStatus: 'Packing',
+      paymentMethod: 'Pay at Counter',
+      paymentStatus: 'Pending',
+      statusHistory: [
+        { status: 'Placed', by: students[1]._id },
+        { status: 'Accepted', by: admin._id },
+        { status: 'Packing', by: admin._id },
+      ],
+    },
+    {
+      userId: students[2]._id,
+      items: [
+        { product: notebook._id, name: notebook.name, priceAtOrder: notebook.price, quantity: 2 },
+      ],
+      totalAmount: notebook.price * 2,
+      pickupCode: 'UC-19582',
+      orderStatus: 'Placed',
+      paymentMethod: 'Pay at Counter',
+      paymentStatus: 'Pending',
+      statusHistory: [{ status: 'Placed', by: students[2]._id }],
+    },
+  ];
+  for (const order of sampleOrders) {
+    await Order.updateOne({ pickupCode: order.pickupCode }, { $setOnInsert: order }, { upsert: true });
+  }
+
+  console.log('\n=== UniCart Seed Complete ===');
+  console.log(`Categories: ${categories.length} available`);
+  console.log(`Products:   ${products.length} available`);
+  console.log(`Students:   ${students.length}`);
+  console.log('Admin account created.');
+  console.log('=============================\n');
+  return { categories: categories.length, products: products.length, students: students.length };
+}
+
+async function runSeed() {
   try {
-    if (![ADMIN_CREDS.name, ADMIN_CREDS.usn, ADMIN_CREDS.email, ADMIN_CREDS.password].every((value) => value?.trim())) {
-      throw new Error('ADMIN_NAME, ADMIN_USN, ADMIN_EMAIL and ADMIN_PASSWORD must be set before running the seed script.');
-    }
-
     await connectDB();
-    console.log('[Seed] Upserting demo accounts, categories, products and orders...');
-    const upsertUser = async (data, syncPassword = false) => {
-      const existing = await User.findOne({ $or: [{ email: data.email }, { usn: data.usn }] }).select('+password');
-      if (existing) {
-        const { password: _password, ...profile } = data;
-        await User.updateOne({ _id: existing._id }, { $set: profile });
-        if (syncPassword && !(await bcrypt.compare(data.password, existing.password))) {
-          const password = await bcrypt.hash(data.password, 10);
-          await User.updateOne({ _id: existing._id }, { $set: { password } });
-        }
-        return User.findById(existing._id);
-      }
-      const password = await bcrypt.hash(data.password, 10);
-      await User.updateOne({ email: data.email }, { $setOnInsert: { ...data, password } }, { upsert: true });
-      return User.findOne({ email: data.email });
-    };
-    const admin = await upsertUser(ADMIN_CREDS, true);
-    const students = await Promise.all(DEMO_STUDENTS.map(upsertUser));
-    if (env.nodeEnv === 'development') {
-      const demoStudent = env.localDemoStudent;
-      if (![demoStudent.name, demoStudent.usn, demoStudent.email, demoStudent.password].every((value) => value?.trim())) {
-        throw new Error('Set LOCAL_DEMO_STUDENT_NAME, LOCAL_DEMO_STUDENT_USN, LOCAL_DEMO_STUDENT_EMAIL and LOCAL_DEMO_STUDENT_PASSWORD for local development.');
-      }
-      students.push(await upsertUser(demoStudent, true));
-    }
-
-    const categories = await Promise.all(CATEGORIES_DATA.map(async (category) => {
-      await Category.updateOne({ name: category.name }, { $setOnInsert: category }, { upsert: true });
-      return Category.findOne({ name: category.name });
-    }));
-    const catMap = Object.fromEntries(categories.map((c) => [c.name, c._id]));
-
-    const productData = buildProducts(catMap);
-    for (const product of productData) {
-      const { category, image, ...insertFields } = product;
-      await Product.updateOne({ name: product.name }, { $setOnInsert: insertFields, $set: { category, image } }, { upsert: true });
-    }
-    const products = await Product.find({ name: { $in: productData.map(({ name }) => name) } });
-    const productsByName = new Map(products.map((product) => [product.name, product]));
-
-    // Sample orders in different statuses
-    const notebook = productsByName.get('Spiral Notebook & Gel Pen Set');
-    const calc = productsByName.get('Scientific Calculator FX-991EX');
-    const snacks = productsByName.get('Roasted Makhana & Granola Pack');
-    const sanitizer = productsByName.get('Pocket Hand Sanitizer & Bandage Pack');
-
-    const sampleOrders = [
-      {
-        userId: students[0]._id,
-        items: [
-          { product: notebook._id, name: notebook.name, priceAtOrder: notebook.price, quantity: 1 },
-          { product: snacks._id, name: snacks.name, priceAtOrder: snacks.price, quantity: 2 },
-          { product: sanitizer._id, name: sanitizer.name, priceAtOrder: sanitizer.price, quantity: 1 },
-        ],
-        totalAmount: notebook.price + snacks.price * 2 + sanitizer.price,
-        pickupCode: 'UC-48291',
-        orderStatus: 'Ready',
-        paymentMethod: 'Pay at Counter',
-        paymentStatus: 'Pending',
-        statusHistory: [
-          { status: 'Placed', by: students[0]._id },
-          { status: 'Accepted', by: admin._id },
-          { status: 'Packing', by: admin._id },
-          { status: 'Ready', by: admin._id },
-        ],
-      },
-      {
-        userId: students[1]._id,
-        items: [
-          { product: calc._id, name: calc.name, priceAtOrder: calc.price, quantity: 1 },
-        ],
-        totalAmount: calc.price,
-        pickupCode: 'UC-73104',
-        orderStatus: 'Packing',
-        paymentMethod: 'Pay at Counter',
-        paymentStatus: 'Pending',
-        statusHistory: [
-          { status: 'Placed', by: students[1]._id },
-          { status: 'Accepted', by: admin._id },
-          { status: 'Packing', by: admin._id },
-        ],
-      },
-      {
-        userId: students[2]._id,
-        items: [
-          { product: notebook._id, name: notebook.name, priceAtOrder: notebook.price, quantity: 2 },
-        ],
-        totalAmount: notebook.price * 2,
-        pickupCode: 'UC-19582',
-        orderStatus: 'Placed',
-        paymentMethod: 'Pay at Counter',
-        paymentStatus: 'Pending',
-        statusHistory: [{ status: 'Placed', by: students[2]._id }],
-      },
-    ];
-    for (const order of sampleOrders) {
-      await Order.updateOne({ pickupCode: order.pickupCode }, { $setOnInsert: order }, { upsert: true });
-    }
-
-    console.log('\n=== UniCart Seed Complete ===');
-    console.log(`Categories: ${categories.length} available`);
-    console.log(`Products:   ${products.length} available`);
-    console.log(`Students:   ${students.length}`);
-    console.log('Admin account created.');
-    console.log('=============================\n');
+    await seedData();
   } catch (error) {
     console.error(`[Seed] Failed: ${error.message}`);
     process.exitCode = 1;
@@ -243,4 +251,6 @@ async function seed() {
   }
 }
 
-seed();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  runSeed();
+}

@@ -18,6 +18,7 @@ export const env = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
   clientUrls: (process.env.CLIENT_URL || 'http://localhost:5173').split(',').map((url) => url.trim()),
+  seedDataOnStart: process.env.SEED_DATABASE_ON_START === 'true',
   admin: {
     name: process.env.ADMIN_NAME?.trim() || '',
     usn: process.env.ADMIN_USN?.trim().toUpperCase() || '',

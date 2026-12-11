@@ -11,7 +11,7 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.startsWith('replace_with_'
 }
 
 const mongoUri = new URL(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/unicart');
-mongoUri.pathname = `/unicart_api_auth_${randomUUID().replace(/-/g, '')}`;
+mongoUri.pathname = `/uc_auth_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
 process.env.MONGO_URI = mongoUri.toString();
 
 async function request(baseUrl, route, { method = 'GET', body, token } = {}) {

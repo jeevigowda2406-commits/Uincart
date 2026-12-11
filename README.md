@@ -39,7 +39,8 @@ npm run dev
 ```
 
 Open `http://localhost:5173`. The default `VITE_API_URL` is
-`http://localhost:5001/api`; change it in `frontend/.env` if the backend uses another address.
+`/api`; Vite proxies API and upload requests to `http://127.0.0.1:5001` during local development.
+For a different backend address, set `VITE_API_URL` in `frontend/.env`.
 
 For production builds, run `npm run build` in `frontend`; run the API with `npm start` in
 `backend`.
@@ -57,6 +58,7 @@ Backend variables:
 | `MONGO_URI` | MongoDB connection string |
 | `JWT_SECRET`, `JWT_EXPIRES_IN` | JWT signing secret and lifetime |
 | `CLIENT_URL` | Allowed frontend origin for CORS |
+| `SEED_DATABASE_ON_START` | Run the idempotent sample-data seed before accepting API requests |
 | `LOW_STOCK_THRESHOLD` | Available-stock quantity at or below which an item is low |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Optional image hosting; local `/uploads` is used when these are empty |
 | `ADMIN_NAME`, `ADMIN_USN`, `ADMIN_EMAIL`, `ADMIN_PHONE`, `ADMIN_PASSWORD` | Admin account created by the seed script; `ADMIN_PASSWORD` must be set explicitly |
@@ -72,9 +74,17 @@ Never commit `.env` files. The repository ignores them while keeping `.env.examp
 
 ## Seeded demo accounts
 
-`npm run seed` clears and repopulates the database named by `MONGO_URI` with five categories,
-42 products, three students, and sample orders across the Placed, Packing, and Ready states.
-The script does not print passwords or login credentials.
+`npm run seed` idempotently adds the five categories, 42 products, three sample students, configured
+demo accounts, and sample orders across the Placed, Packing, and Ready states. It does not delete
+existing users, products, categories, or orders and does not print passwords or connection strings.
+
+## Production frontend and API
+
+`netlify.toml` builds the frontend from `frontend/` and sets its API URL to the existing Render
+backend. Render must have `CLIENT_URL=https://uni-cart-x.netlify.app`, valid `MONGO_URI` and
+`JWT_SECRET` values, and the admin/demo-student seed credentials configured as service environment
+variables. `SEED_DATABASE_ON_START=true` runs the same idempotent seed before the API starts; leave
+it enabled to restore missing demo records safely on future deploys. Never commit those values.
 
 Default demo logins:
 
