@@ -107,6 +107,14 @@ pickup verification/collection, and notifications.
 
 Additional backend endpoint and workflow notes are in [backend/README.md](backend/README.md).
 
+Run the frontend checks from `frontend/`:
+
+```powershell
+npm test
+npm run lint
+npm run build
+```
+
 ## Key screens
 
 Representative screen captures from the live seeded application:
